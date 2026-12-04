@@ -11,6 +11,7 @@ import argparse
 import gzip
 import io
 import json
+import re
 import os
 import sys
 import time
@@ -31,6 +32,48 @@ def parse_time(s):
     if " " in s:
         return int(datetime.strptime(s, "%Y%m%d%H%M%S %z").timestamp())
     return int(datetime.strptime(s[:14] + "+0000", "%Y%m%d%H%M%S%z").timestamp())
+
+
+def _num(part):
+    """'6 / 15' -> 6 (nullbasiert), '' -> None"""
+    part = part.split("/")[0].strip()
+    return int(part) if part.isdigit() else None
+
+
+def episode(el, sub, desc):
+    """Staffel/Folge als kurzer Text, z. B. 'S3 E12'. Leer, wenn unbekannt."""
+    ons = xns = None
+    for e in el.findall("episode-num"):
+        sys_ = (e.get("system") or "").lower()
+        val = (e.text or "").strip()
+        if not val:
+            continue
+        if sys_ == "onscreen" and not ons:
+            ons = val
+        elif sys_ in ("xmltv_ns", "xmltvns", "") and not xns:
+            xns = val
+    if ons:
+        m = re.match(r"^\s*S\s*(\d+)\s*[ .-]?\s*E\s*(\d+)", ons, re.I)
+        if m:
+            return f"S{int(m.group(1))} E{int(m.group(2))}"
+        m = re.match(r"^\s*E\s*(\d+)\s*$", ons, re.I)
+        if m:
+            return f"E{int(m.group(1))}"
+    if xns and xns.count(".") >= 1:
+        parts = xns.split(".")
+        se, ep = _num(parts[0]), _num(parts[1])
+        if ep is not None:
+            return f"S{se + 1} E{ep + 1}" if se is not None else f"E{ep + 1}"
+        if se is not None:
+            return f"S{se + 1}"
+    if ons:
+        return ons[:12]
+    # Fallback: Angaben im Text, z. B. "Staffel 2, Folge 5"
+    for t in (sub, desc[:200]):
+        m = re.search(r"Staffel\s*(\d+)\D{0,6}(?:Folge|Episode)\s*(\d+)", t or "", re.I)
+        if m:
+            return f"S{int(m.group(1))} E{int(m.group(2))}"
+    return ""
 
 
 def open_source(src):
@@ -81,9 +124,11 @@ def collect(sources):
                 if stop < lo or start > hi:
                     el.clear(); continue
                 desc = text(el, "desc")
+                sub = text(el, "sub-title")
+                ep = episode(el, sub, desc)
                 if len(desc) > DESC_MAX:
                     desc = desc[:DESC_MAX].rsplit(" ", 1)[0] + " …"
-                item = [start, stop, text(el, "title"), text(el, "sub-title"), desc, text(el, "category")]
+                item = [start, stop, text(el, "title"), sub, desc, text(el, "category"), ep]
                 while item and item[-1] == "":
                     item.pop()
                 progs.setdefault(el.get("channel"), {})[start] = item  # Duplikate je Startzeit entfernen
