@@ -36,6 +36,7 @@ h1{font-size:24px;line-height:1.1;margin:0;font-weight:800;font-stretch:112%;fle
 .l:last-child{border-bottom:0}.l .n{font-weight:700;max-width:9.5em;overflow:hidden;text-overflow:ellipsis}.l .ti{color:var(--acc);font-weight:600;overflow:hidden;text-overflow:ellipsis}
 .l .lb{height:8px;border:1.5px solid var(--mut);border-radius:2px;overflow:hidden}.l .lb i{display:block;height:100%;background:var(--acc)}
 .l:active{background:var(--trk)}
+.ep{color:var(--mut);font-weight:500;font-size:.82em;margin-left:7px;font-variant-numeric:tabular-nums}
 .fold{margin-top:6px}.fold .chip{min-height:32px;padding:4px 12px;font-size:14px;font-weight:600;border-radius:9px}
 .fm{display:flex;gap:8px;align-items:center;margin:8px 0}.fm input{flex:1;font-size:16px;padding:10px 12px;border-radius:10px;border:1px solid var(--line);background:var(--card);color:var(--ink)}
 .sbtn{min-height:44px;padding:8px 14px;border-radius:10px;border:1px solid var(--line);background:var(--card);font-size:15px;white-space:nowrap}.sbtn.warn{color:var(--red);border-color:var(--red)}
@@ -129,6 +130,7 @@ const $ = s => document.querySelector(s);
 const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 const pad = n => String(n).padStart(2, '0');
 const hm = t => { const d = new Date(t * 1000); return pad(d.getHours()) + ':' + pad(d.getMinutes()); };
+const epi = p => p && p[6] ? `<span class="ep">${esc(p[6])}</span>` : '';
 const WD = ['So','Mo','Di','Mi','Do','Fr','Sa'];
 const DEFAULT = ['das erste','zdf','rtl','sat.1','prosieben','vox','kabel eins','rtlzwei','3sat','arte'];
 const store = {
@@ -301,7 +303,7 @@ function openChannel(id, at, dir) {
     lastDay = key;
     const cls = p[0] <= now && p[1] > now ? 'now' : p[1] <= now ? 'past' : '';
     const pct = cls === 'now' ? Math.round((now - p[0]) / (p[1] - p[0]) * 100) : 0;
-    const det = [p[3] ? `<b>${esc(p[3])}</b>` : '', p[5] ? `<span class="cat" style="margin:0">${esc(p[5])}</span>` : '', `${hm(p[0])}–${hm(p[1])} Uhr`].filter(Boolean).join(' · ');
+    const det = [p[6] ? `<b>${esc(p[6])}</b>` : '', p[3] ? `<b>${esc(p[3])}</b>` : '', p[5] ? `<span class="cat" style="margin:0">${esc(p[5])}</span>` : '', `${hm(p[0])}–${hm(p[1])} Uhr`].filter(Boolean).join(' · ');
     return `${head}<div class="pl ${cls}" id="e${p[0]}" data-tog="1"><div class="ln"><span class="tm">${hm(p[0])}</span><span class="ti">${esc(p[2])}</span>${cls === 'now' ? `<span class="lb"><i style="width:${pct}%"></i></span>` : '<span class="chev">›</span>'}</div><div class="dt">${det}${p[4] ? `<br>${esc(p[4])}` : ''}</div></div>`;
   }).join('');
   $('#sheet').classList.add('open');
