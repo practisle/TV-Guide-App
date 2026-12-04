@@ -21,7 +21,8 @@
    LAYOUT: eine Spalte, Zeiten links hängend, Leiste unten wie eine iOS-App */
 :root{color-scheme:light dark;--bg:light-dark(#f6f5f2,#121316);--card:light-dark(#fff,#1c1d21);--ink:light-dark(#141414,#f1f1ee);--mut:light-dark(#6b6b6b,#9a9aa0);--line:light-dark(#e4e2dc,#2a2b30);--red:#e4002b;--acc:light-dark(#9a6200,#f2c14e);--trk:light-dark(#ecebe6,#2a2b30)}
 *{box-sizing:border-box;min-width:0;-webkit-tap-highlight-color:transparent}
-body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.45 Archivo,system-ui,sans-serif;overflow-x:clip;padding-bottom:calc(74px + env(safe-area-inset-bottom))}
+html{height:100%;min-height:-webkit-fill-available}
+body{min-height:100%;min-height:100dvh;min-height:-webkit-fill-available;margin:0;background:var(--bg);color:var(--ink);font:16px/1.45 Archivo,system-ui,sans-serif;overflow-x:clip;padding-bottom:calc(74px + env(safe-area-inset-bottom))}
 button{font:inherit;color:inherit;background:none;border:0;cursor:pointer}
 header{position:sticky;top:0;z-index:5;background:var(--bg);padding:calc(6px + env(safe-area-inset-top)) 12px 8px;border-bottom:1px solid var(--line)}
 .top{display:flex;align-items:center;gap:10px;margin:2px 0 8px}
