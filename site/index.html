@@ -304,7 +304,7 @@ function openChannel(id, at, dir) {
     const cls = p[0] <= now && p[1] > now ? 'now' : p[1] <= now ? 'past' : '';
     const pct = cls === 'now' ? Math.round((now - p[0]) / (p[1] - p[0]) * 100) : 0;
     const det = [p[6] ? `<b>${esc(p[6])}</b>` : '', p[3] ? `<b>${esc(p[3])}</b>` : '', p[5] ? `<span class="cat" style="margin:0">${esc(p[5])}</span>` : '', `${hm(p[0])}–${hm(p[1])} Uhr`].filter(Boolean).join(' · ');
-    return `${head}<div class="pl ${cls}" id="e${p[0]}" data-tog="1"><div class="ln"><span class="tm">${hm(p[0])}</span><span class="ti">${esc(p[2])}</span>${cls === 'now' ? `<span class="lb"><i style="width:${pct}%"></i></span>` : '<span class="chev">›</span>'}</div><div class="dt">${det}${p[4] ? `<br>${esc(p[4])}` : ''}</div></div>`;
+    return `${head}<div class="pl ${cls}" id="e${p[0]}" data-tog="1"><div class="ln"><span class="tm">${hm(p[0])}</span><span class="ti">${esc(p[2])}${epi(p)}</span>${cls === 'now' ? `<span class="lb"><i style="width:${pct}%"></i></span>` : '<span class="chev">›</span>'}</div><div class="dt">${det}${p[4] ? `<br>${esc(p[4])}` : ''}</div></div>`;
   }).join('');
   $('#sheet').classList.add('open');
   document.body.style.overflow = 'hidden';
