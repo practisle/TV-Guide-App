@@ -2,10 +2,12 @@ name: Programm aktualisieren
 
 on:
   schedule:
-    - cron: "15 3 * * *"
-  workflow_dispatch:
+    - cron: "15 3 * * *"   # täglich ca. 04:15 Uhr deutscher Zeit
+  workflow_dispatch:        # manuell starten über "Run workflow"
   push:
     branches: [main]
+    paths-ignore:
+      - settings.json   # Speichern der Einstellungen löst keinen neuen Lauf aus
 
 permissions:
   contents: read
