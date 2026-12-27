@@ -140,7 +140,78 @@ const store = {
 
 let DATA = null, byId = {}, folders = store.get('folders', null), cur = store.get('curFolder', 0), favs = [], delArm = false;
 function useFolder(i) { cur = Math.max(0, Math.min(i, folders.length - 1)); favs = folders[cur].c; store.set('curFolder', cur); }
-function save() { store.set('folders', folders); }
+function save() { store.set('folders', folders); scheduleSync(); }
+
+// ---- Speichern in GitHub: settings.json im Repo ist die Quelle für alle ----
+const GH = (() => {
+  const h = location.hostname.match(/^([^.]+)\.github\.io$/i);
+  const repo = location.pathname.split('/').filter(Boolean)[0];
+  return h && repo ? { owner: h[1], repo, path: 'settings.json' } : null;
+})();
+let ghReady = false, ghToken = store.get('ghToken', ''), ghSha = null, ghRemote = false, ghState = '', lastSynced = '', syncT = 0;
+const canEdit = () => !ghRemote || !!ghToken;
+const b64e = s => btoa(unescape(encodeURIComponent(s)));
+const b64d = s => decodeURIComponent(escape(atob(s.replace(/\s/g, ''))));
+const ghUrl = () => `https://api.github.com/repos/${GH.owner}/${GH.repo}/contents/${GH.path}`;
+const ghHead = () => ({ Accept: 'application/vnd.github+json', ...(ghToken ? { Authorization: 'Bearer ' + ghToken } : {}) });
+const payload = () => JSON.stringify({ folders }, null, 1);
+async function ghLoad() {
+  if (!GH) return null;
+  try {
+    const r = await fetch(ghUrl() + '?t=' + Date.now(), { headers: ghHead(), cache: 'no-store' });
+    if (r.status === 404) { ghRemote = false; ghSha = null; return null; }
+    if (!r.ok) throw new Error(r.status);
+    const j = await r.json(); ghSha = j.sha; ghRemote = true;
+    const d = JSON.parse(b64d(j.content));
+    return Array.isArray(d.folders) && d.folders.length ? d.folders : null;
+  } catch (e) {
+    try { // Ersatzweg ohne API-Limit
+      const r = await fetch(`https://raw.githubusercontent.com/${GH.owner}/${GH.repo}/main/${GH.path}?t=${Date.now()}`, { cache: 'no-store' });
+      if (!r.ok) return null; ghRemote = true; const d = await r.json(); return d.folders || null;
+    } catch { return null; }
+  }
+}
+function setState(t) { ghState = t; const el = $('#ghState'); if (el) el.textContent = t; }
+function scheduleSync() {
+  if (!GH || !ghToken || !folders || !ghReady) return;
+  if (payload() === lastSynced) return;
+  setState('Änderungen werden gespeichert …');
+  clearTimeout(syncT); syncT = setTimeout(ghSave, 1200);
+}
+async function ghSave(retry) {
+  const body = payload();
+  try {
+    const r = await fetch(ghUrl(), { method: 'PUT', headers: { ...ghHead(), 'Content-Type': 'application/json' },
+      body: JSON.stringify({ message: 'Einstellungen aktualisiert', content: b64e(body), ...(ghSha ? { sha: ghSha } : {}) }) });
+    if ((r.status === 409 || r.status === 422) && !retry) { await ghLoad(); return ghSave(true); }
+    if (r.status === 401 || r.status === 403) { setState('Schlüssel ungültig oder ohne Schreibrecht'); return; }
+    if (!r.ok) throw new Error(r.status);
+    const j = await r.json(); ghSha = j.content.sha; ghRemote = true; lastSynced = body;
+    setState('Gespeichert um ' + hm(Date.now() / 1000) + ' Uhr');
+  } catch (e) { setState('Nicht gespeichert – kein Netz? Neuer Versuch bei der nächsten Änderung.'); }
+}
+async function ghConnect(tok) {
+  ghToken = tok.trim(); setState('Prüfe Schlüssel …');
+  try {
+    const r = await fetch(`https://api.github.com/repos/${GH.owner}/${GH.repo}`, { headers: ghHead() });
+    const j = r.ok ? await r.json() : null;
+    if (!j || !j.permissions || !j.permissions.push) { ghToken = ''; setState('Der Schlüssel darf dieses Repo nicht bearbeiten.'); return; }
+    store.set('ghToken', ghToken);
+    const remote = await ghLoad();
+    ghReady = true;
+    if (remote) { folders = remote; lastSynced = payload(); store.set('folders', folders); useFolder(cur); setState('Verbunden – Einstellungen aus GitHub geladen'); }
+    else { lastSynced = ''; await ghSave(); }
+    render();
+  } catch { ghToken = ''; setState('Verbindung fehlgeschlagen'); }
+}
+function ghPanel() {
+  if (!GH) return `<div class="sec">Speichern in GitHub</div><div class="st" style="white-space:normal;padding:0 4px">Nur in der veröffentlichten App auf github.io verfügbar.</div>`;
+  if (ghToken) return `<div class="sec">Speichern in GitHub</div><div class="fm"><span class="st" id="ghState" style="flex:1;white-space:normal">${esc(ghState || 'Verbunden – Änderungen werden automatisch gespeichert')}</span><button class="sbtn" data-ghoff="1">Trennen</button></div>`;
+  return `<div class="sec">Speichern in GitHub</div>
+    <div class="st" style="white-space:normal;padding:0 4px 4px">${ghRemote ? 'Nur Ansicht. Zum Bearbeiten den Schlüssel eingeben.' : 'Mit Schlüssel werden deine Einstellungen im Repo gespeichert und überall gleich angezeigt.'}</div>
+    <div class="fm"><input id="ghTok" type="password" placeholder="GitHub-Schlüssel (github_pat_…)" autocomplete="off"><button class="sbtn" data-ghon="1">Verbinden</button></div>
+    <div class="st" id="ghState" style="white-space:normal;padding:0 4px">${esc(ghState)}</div>`;
+}
 let view = 'guide', dayOff = 0, slot = 'now', query = '';
 
 const norm = s => { let n = s.toLowerCase().trim(), o;
@@ -201,7 +272,7 @@ function renderChips() {
   $('#mode').innerHTML = mode === 'cards' ? ICON.cards : ICON.lines; $('#mode').setAttribute('aria-label', mode === 'cards' ? 'Einzeilige Liste' : 'Ausführliche Ansicht');
   const fShow = view !== 'search' && folders && folders.length;
   $('#fold').style.display = fShow ? '' : 'none';
-  if (fShow) $('#fold').innerHTML = folders.map((f, i) => `<button class="chip" data-fold="${i}" aria-pressed="${i === cur}">${esc(f.n)}</button>`).join('') + (view === 'favs' ? `<button class="chip" data-newf="1" aria-label="Neuer Ordner">＋</button>` : '');
+  if (fShow) $('#fold').innerHTML = folders.map((f, i) => `<button class="chip" data-fold="${i}" aria-pressed="${i === cur}">${esc(f.n)}</button>`).join('') + (view === 'favs' && canEdit() ? `<button class="chip" data-newf="1" aria-label="Neuer Ordner">＋</button>` : '');
   const nowLabel = 'Jetzt · ' + hm(Date.now() / 1000);
   $('#ttl').textContent = show ? (slot === 'now' && dayOff === 0 ? nowLabel : 'Programm') : view === 'search' ? 'Suche' : 'Ordner & Sender';
   if (!show) return;
@@ -256,13 +327,15 @@ function renderSearch() {
 
 function renderFavs() {
   const f = favList(), q = query.trim().toLowerCase();
+  if (!canEdit()) return `${ghPanel()}<div class="sec">Sender im Ordner „${esc(folders[cur].n)}“ (${f.length})</div>
+    ${f.map(c => `<div class="fav" style="grid-template-columns:44px minmax(0,1fr)">${logo(c)}<span><b>${esc(c.n)}</b></span></div>`).join('')}`;
   const where = {}; folders.forEach((fo, k) => fo.c.forEach(id => where[id] = k));
   const rest = DATA.channels.filter(c => !favs.includes(c.id) && (!q || c.n.toLowerCase().includes(q)))
     .sort((a, b) => (a.id in where) - (b.id in where));
   const row = (c, i) => `<div class="fav">${logo(c)}<span><b>${esc(c.n)}</b>${i === undefined && c.id in where ? `<br><span class="st">liegt in „${esc(folders[where[c.id]].n)}“ – ☆ verschiebt ihn</span>` : ''}</span><span style="display:flex">
     ${i !== undefined ? `<span class="drag" data-drag="1" aria-label="Zum Verschieben ziehen"><svg viewBox="0 0 24 24"><path d="M5 8h14M5 12h14M5 16h14"/></svg></span>` : ''}
     <button class="ic ${i !== undefined ? 'on' : ''}" data-star="${esc(c.id)}" aria-label="${i !== undefined ? 'Entfernen' : 'Hinzufügen'}">${i !== undefined ? '★' : '☆'}</button></span></div>`;
-  return `<div class="sec">Ordnername</div>
+  return `${ghPanel()}<div class="sec">Ordnername</div>
     <div class="fm"><input id="fname" value="${esc(folders[cur].n)}" maxlength="24" autocomplete="off" aria-label="Ordnername">
     <button class="sbtn ${delArm ? 'warn' : ''}" data-delf="1">${delArm ? 'Wirklich löschen?' : 'Löschen'}</button></div>
     <div class="sec">Sender im Ordner (${f.length}) – zum Sortieren ziehen</div>
@@ -346,6 +419,8 @@ document.addEventListener('click', e => {
   else if (b.dataset.go) { view = b.dataset.go; render(); }
   else if (b.dataset.day) { dayOff = +b.dataset.day; render(); }
   else if (b.dataset.slot) { slot = b.dataset.slot; render(); }
+  else if (b.dataset.ghon) { const v = $('#ghTok').value; if (v.trim()) ghConnect(v); }
+  else if (b.dataset.ghoff) { ghToken = ''; store.set('ghToken', ''); ghState = ''; render(); }
   else if (b.dataset.fold) { useFolder(+b.dataset.fold); delArm = false; render(); }
   else if (b.dataset.newf) { folders.push({ n: 'Ordner ' + (folders.length + 1), c: [] }); save(); useFolder(folders.length - 1); delArm = false; render(); const el = $('#fname'); if (el) { el.focus(); el.select(); } }
   else if (b.dataset.delf) {
@@ -429,6 +504,14 @@ fetch('data/epg.json', { cache: 'no-cache' }).then(r => { if (!r.ok) throw new E
   const seen = new Set(); folders.forEach(fo => fo.c = fo.c.filter(id => !seen.has(id) && seen.add(id))); save();
   useFolder(cur);
   render();
+  ghLoad().then(remote => {
+    ghReady = true;
+    if (remote) {
+      const seen2 = new Set(); remote.forEach(fo => fo.c = (fo.c || []).filter(id => !seen2.has(id) && seen2.add(id)));
+      folders = remote; lastSynced = payload(); store.set('folders', folders); useFolder(cur); render();
+    } else if (ghToken) scheduleSync();
+    else render();
+  });
   setInterval(() => { if (view === 'guide' && slot === 'now' && dayOff === 0) render(); }, 60000);
 }).catch(err => {
   $('#main').innerHTML = `<div class="empty">Die Programmdaten konnten nicht geladen werden (${esc(err.message)}).<br>Bitte später noch einmal versuchen.</div>`;
